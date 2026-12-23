@@ -115,3 +115,19 @@ def test_workflow_api(app):
     with urllib.request.urlopen(app+"/api/workflows",json.dumps({"conversations":
             "case,initial,expected_events,expected_final\na,new,create,done"}).encode(),timeout=5) as response:
         assert json.load(response)["rules"][0]["case"]=="a"
+
+
+def test_connected_review_api(app, tmp_path, monkeypatch):
+    from guardmeter.workflows import demo
+    data = demo()
+    payload = {"policy": data["policy"], "connected": True, "plan": "ignored"}
+    url = app + "/api/workflows"
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    monkeypatch.delenv("GUARDMETER_CONNECTION_PLAN", raising=False)
+    with pytest.raises(urllib.error.HTTPError) as exc:
+        urllib.request.urlopen(req, timeout=5)
+    assert exc.value.code == 400
+    monkeypatch.setenv("GUARDMETER_CONNECTION_PLAN", str(tmp_path/"missing"))
+    with urllib.request.urlopen(req, timeout=5) as response:
+        assert json.load(response)["verdict"] == "INCONCLUSIVE"

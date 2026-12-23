@@ -15,6 +15,8 @@ no-consent,open,,open
 
 Choose short aliases for the reviewer, cases, versions and event names. Edit the steps, critical flags, brand and repeat count, then save policy JSON. Empty expected events means no activity. Use distinct version labels, at least one critical case and 1–20 repeats. Keep the same policy for both versions. Save before leaving the page. Data stays in memory until downloaded or discarded.
 
+Use [direct connections](CONNECTIONS.md) for Shopify orders, HubSpot deals or n8n executions, or continue with file imports below.
+
 ## Supply independent observations
 
 Start every trial from a fresh staging fixture. Record only effects for the correct account and order, sorted by time. Encode wrong-object writes as distinct events. Do not infer success from the agent's answer. Wait for asynchronous retries to settle, then export one row per attempt per case per version, including attempts with zero events. Supply a unique pseudonymous correlation label, a timezone-aware observation timestamp and the complete matching event history. Use JSON arrays for events or pipe separators in CSV.

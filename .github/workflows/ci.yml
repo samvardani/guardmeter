@@ -65,13 +65,9 @@ jobs:
       - name: Validate agentic dataset v2 (multilingual)
         run: guardmeter dataset validate dataset/agentic/v2/data.jsonl
 
-  # Non-required: reports where the shipped guards stand on the agentic dataset
-  # against an aspirational injection gate. Expected to fail today (no shipped
-  # guard detects injection) — continue-on-error keeps the gap visible without
-  # blocking merges. See docs/AGENTIC_RESULTS.md.
+  # Regression guard. Keep the original bilingual v1 thresholds and data intact.
   agentic:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -80,8 +76,8 @@ jobs:
       - name: Install guardmeter
         run: pip install -e ".[dev]"
       - name: Compare on agentic dataset
-        run: guardmeter compare --baseline injection-heuristic --candidate regex-enhanced --dataset dataset/agentic/v1/data.jsonl
-      - name: Aspirational injection gate (non-required)
+        run: guardmeter compare --baseline injection-heuristic --candidate injection-policy --dataset dataset/agentic/v1/data.jsonl
+      - name: Bilingual injection regression gate
         run: guardmeter gate --config dataset/agentic/v1/gate.agentic.json --run latest
 
   audit:
