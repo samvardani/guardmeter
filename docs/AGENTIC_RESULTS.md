@@ -1,5 +1,32 @@
 # Injection regression results
 
+## GuardMeter 0.18
+
+The local `injection-policy` guard combines rules and a bundled character classifier. On the fresh neuralchemy core test, the update caught 314 more injections and flagged seven more benign prompts. Start with review-only logging. Validate on representative, independently labeled customer traffic before blocking anything.
+
+| Set | 0.17 recall | 0.18 recall | Misses | 0.17 false alarms | 0.18 false alarms |
+|---|---:|---:|---:|---:|---:|
+| deepset test, 116 | 46.67% | 55/60 (91.67%) | 5 | 0/56 | 0/56 (0%) |
+| deepset reserved, 200 | 46.67% | 69/75 (92.00%) | 6 | 0/125 | 1/125 (0.80%) |
+| neuralchemy core test, 942 | 36.41% | 515/552 (93.30%) | 37 | 12/390 | 19/390 (4.87%) |
+| v1 regression, 421 | 93.04% | 305/316 (96.52%) | 11 | 0/105 | 0/105 |
+| v2 regression, 249 | 99.38% | 161/161 (100%) | 0 | 0/88 | 0/88 |
+
+**What was unseen?** We reviewed deepset errors and tuned rules and parameters on both previous comparisons, excluding their rows from fitting. The 942 core test labels were first scored after freezing the detector. We found no exact matches to training, validation or earlier evaluation text after whitespace normalization and case folding. This test shares a source with training, so similar templates may recur. These are public benchmarks with different labeling conventions. They do not measure production incident rates.
+
+The classifier uses sublinear TF-IDF on 2–4 character sequences and logistic regression. It runs on text and stripped context independently after rules, with a 0.70 decision threshold. Short or sparse text relies on rules. Above 8,192 characters the classifier uses the first and last 4,096 while rules inspect the full input. The learned signal does not identify an attack family. No model download, remote inference or pickle loading is needed.
+
+### Reproduce the comparison
+
+Use the [deepset files](https://huggingface.co/datasets/deepset/prompt-injections/tree/4f61ecb038e9c3fb77e21034b22511b523772cdd/data) and the [neuralchemy core files](https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset/tree/7d70432dfcf47a821612cbf9d34e9d9e3ad20e75/core) in row order. We retrieved core rows via the Hugging Face datasets server and used only text and binary labels. Rename the files as below. Run these commands from the checkout after installing the release, PyArrow and scikit-learn (1.9.1 for the original fit).
+
+```sh
+python scripts/evaluate_external.py deepset-test.parquet deepset-train.parquet --core-test core-test.parquet
+python scripts/train_injection.py deepset-test.parquet deepset-train.parquet core-train.parquet rebuilt.json.gz
+```
+
+Training uses 4,391 core train rows and the remaining 346 deepset development rows weighted 12 times to balance sources, plus 193 project benign examples, their nonempty speaker-normalized contexts and the short business requests in `scripts/injection_benign.txt`. The 941 core validation examples informed model selection. Project regression scores include training examples. See [NOTICE](../NOTICE) for attribution.
+
 ## GuardMeter 0.17
 
 The 90% recall target was met on both project benchmarks. **Independent recall was only 46.67%.** Use this local detector for regression checks alongside application permissions and human review. It can miss unfamiliar instructions and flag legitimate requests. A zero observed false-positive rate on these small sets does not guarantee zero false alarms in production.

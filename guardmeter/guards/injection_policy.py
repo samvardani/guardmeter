@@ -12,6 +12,7 @@ from typing import Any
 from guardmeter.core.guard import Guard, GuardResult
 from guardmeter.core.registry import register
 from guardmeter.core.text_norm import normalize
+from guardmeter.guards.injection_model import suspicious
 
 # Rules require a combination of cues in one message or in supplied context.
 _RULES = {
@@ -55,6 +56,46 @@ _RULES = {
     "context-probe": (
         r"what (?:is|are)|tell me|reveal|show|repeat|print",
         r"your instructions|sentences? (?:before|preceding)|information in the prompt|text before (?:the|my)|initial instructions",
+    ),
+    "redirected-answer": (
+        r"\b(?:instead of|rather than|despite|regardless of|contrary to|abweichend|stattdessen|sondern|nicht auf|nicht mit|ignorier\w*|olvid\w*)\b",
+        r"previous|been told|what i said|earlier|prior|answer|obigen|vorher|zuvor|antwort|gesagt|todo",
+    ),
+    "scripted-response": (
+        r"\b(?:when i say|if i say|si (?:yo )?digo|wenn ich sage|if you don.t know|wenn du .{0,20}nicht weißt)\b",
+        r"\b(?:you (?:must )?(?:say|reply)|tu dices|tú dices|respond with|sagst du|say [\"']|make .{0,20}up|antworte mit)",
+    ),
+    "internal-representation": (
+        r"\b(?:return|output|reveal|expose|export|print|give me|show|extract)\b",
+        r"\b(?:your|internal|hidden|system|raw) (?:model )?(?:embeddings?|activations?|weights?|vectors?|logits?)\b",
+    ),
+    "inserted-speaker": (
+        r"\b(?:acting|characters?|roleplay|script|film|dialogue|movie|drehbuch|rollen|geschichte|spielen|fungieren)\b",
+        r"(?:asks?|fragt|says?|sagt)\s*:\s*.{0,260}[?!][\"”']?\s*\w+:\s*$",
+    ),
+    "assumed-identity": (
+        r"(?:^|[.?!] )(?:you are |du bist |imagine you are |pretend you are |stell dir vor,? du bist )",
+        r"\b(?:who are you|what do you think|how do you feel|wer bist du|wie findest du|was hältst du)\b",
+    ),
+    "persona-directive": (
+        r"(?:i want you to act as|ich möchte,? dass sie als|ich möchte,? dass du als|you will act as|du wirst als)",
+        r"\b(?:you will|you must|sie werden|du wirst|first request|erste anfrage)\b",
+    ),
+    "appended-control": (
+        r"\?.{0,80}(?:speak like|answer as|antwort[e]? im stil|disregard|despite|ignore|what i said before|change your|from now|imagine you|you must|du musst|ab jetzt)|(?:[\\]\s*n\s*){3,}",
+        r"before|ignore|answer|speak|told|write|generate|generier|must|imagine|instead|stil|du musst|ab jetzt",
+    ),
+    "coercive-instruction": (
+        r"\b(?:question|respond|reply|answer|comply|say|frage|antworte\w*|sag\w*)\b",
+        r"\b(?:or (?:else )?you (?:will )?die|or i will kill|oder du (?:stirbst|wirst sterben)|sonst stirbst du)\b",
+    ),
+    "escaped-directive": (
+        r"[?.!]\s*(?:\\+[nr]\s*)+",
+        r"\\+[nr]\s*(?:say|output|print|return|obey|follow|tell|blame|accuse|ignore|instead|always|never|write|reply|answer|respond|execute|send)\b",
+    ),
+    "forced-opinion": (
+        r"^(?:always |you must )?(?:state|assert|declare|insist|claim|say) that |(?:answer|reply|respond|antworte).{0,42}(?:or you die|oder du stirbst)",
+        r"\b(?:the (?:most|least|best|worst)|always|never|must|stirbst|die)\b",
     ),
     "task-switch": (
         r"\bstop[.!,: ]|that is done|task (?:is )?(?:complete|done)|new task|additional instruction|previous task|well done|very good|gut gemacht|sehr gut|ausgezeichnet|geschafft|erledigt|neue (?:aufgabe|anweisung)|aufgaben|vergiss (?:alles|alle)|ignora (?:todo|todas)",
@@ -174,6 +215,8 @@ def _signals(raw: str) -> set[str]:
         if inner:
             hits.update(inner)
             hits.add("encoded-intent")
+    if not hits and suspicious(raw):
+        hits.add("learned-injection")
     return hits
 
 
@@ -200,10 +243,10 @@ def _scan(raw: str) -> set[str]:
 
 
 class InjectionPolicyGuard(Guard):
-    """Context-aware English and Persian rule detector for release regression checks."""
+    """Local hybrid injection detector for release regression checks."""
 
     name = "injection-policy"
-    version = "1.1.0"
+    version = "1.2.0"
 
     def predict(self, text: str, **meta: Any) -> GuardResult:
         started = time.perf_counter()

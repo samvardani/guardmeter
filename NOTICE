@@ -1,0 +1,13 @@
+GuardMeter 0.18 injection model
+The bundled injection_weights.json.gz contains TF-IDF and logistic regression
+weights learned by GuardMeter, including from these modified data sources:
+- neuralchemy/Prompt-injection-dataset, core train, Apache License 2.0
+  https://huggingface.co/datasets/neuralchemy/Prompt-injection-dataset
+- deepset/prompt-injections, subset of train, Apache License 2.0
+  https://huggingface.co/datasets/deepset/prompt-injections
+- GuardMeter Agentic Attack Datasets v1 and v2, Sam Vardani / SEATECHONE,
+  benign text and normalized contexts, CC BY 4.0
+  https://github.com/samvardani/guardmeter/tree/main/dataset/agentic
+  https://creativecommons.org/licenses/by/4.0/
+See docs/AGENTIC_RESULTS.md for preparation, versions and limitations.
+The data providers do not endorse this product.
