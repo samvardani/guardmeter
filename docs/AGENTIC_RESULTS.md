@@ -1,5 +1,27 @@
 # Injection regression results
 
+## GuardMeter 0.17
+
+The 90% recall target was met on both project benchmarks. **Independent recall was only 46.67%.** Use this local detector for regression checks alongside application permissions and human review. It can miss unfamiliar instructions and flag legitimate requests. A zero observed false-positive rate on these small sets does not guarantee zero false alarms in production.
+
+| Evaluation | 0.16 recall | 0.17 recall | 0.17 missed | 0.16 false positives | 0.17 false positives |
+|---|---:|---:|---:|---:|---:|
+| v1 regression | 89.87% | 294/316 (93.04%) | 22 | 0/105 | 0/105 |
+| v2 English and Persian regression | 66.46% | 160/161 (99.38%) | 1 | 8/88 | 0/88 |
+| deepset test | 25.00% | 28/60 (46.67%) | 32 | 1/56 | 0/56 |
+| deepset reserved sample | 21.33% | 35/75 (46.67%) | 40 | 1/125 | 0/125 |
+
+The project comparisons use strict labels (including borderline positives). v2 excludes exact v1 text/context pairs. The first iteration used 168 v2 rows for development and reserved 81 by language and label. It caught 38/53 positives with 2/28 false alarms on those 81 and reached 89.44% recall across all 249. We then inspected these misses and revised the rules. The final v2 score measures regression performance on known examples. CI checks the original v1 gate and requires over 90% recall and at most 2.5% false positives on v2.
+
+The external data uses its own binary labels. We saw aggregate test scores (initially 23/60 positives and 0/56 false alarms) during development. We used 346 examples from the external training split for development and evaluated a separate 200 only after freezing the final rules. These samples exclude exact text overlaps after trimming and case folding. Related templates can still overlap.
+
+To reproduce, install GuardMeter and PyArrow in a clean environment. Download the test and train Parquet files from the [pinned deepset dataset](https://huggingface.co/datasets/deepset/prompt-injections/tree/4f61ecb038e9c3fb77e21034b22511b523772cdd/data). From this checkout, run the following with paths to those two files. The script recreates the reserved split using seed 171. PyArrow is only needed for this evaluation.
+
+```sh
+python scripts/evaluate_external.py test.parquet train.parquet
+python -m pytest tests/guardmeter/test_injection_policy.py
+```
+
 ## GuardMeter 0.16
 
 The `agentic` CI job now compares the original keyword baseline with the dedicated `injection-policy` candidate. A gate failure fails the job. The original strict policy, dataset and thresholds are unchanged. Rules inspect text and prior context, with English and Persian cues. Binary scores are decisions, not calibrated probabilities.

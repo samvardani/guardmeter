@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.17.0] — 2026-12-23
+
+- Improve mixed-language and embedded injection detection, normalize directional text and inspect bounded Base64 and hex content locally. Reduce false alarms on routine business requests.
+- Add strict regression checks for 249 English and Persian cases. Recall rose from 66.46% to 99.38% after tuning. Independent recall was 46.67% on each of two external samples. See [evaluation details](docs/AGENTIC_RESULTS.md) before relying on this detector.
+
 ## [0.16.0] — 2026-12-23
 
 - Read Shopify order actions, HubSpot deal stages and n8n execution history from a private operator plan in the CLI or local Workflows editor. Direct connectors tested with simulated HTTP responses.
