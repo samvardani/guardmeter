@@ -47,7 +47,7 @@ class AuditReport:
     def validated(self) -> bool:
         # A validated suite is reviewed, has no cannot-fail scenario, was run
         # against a real endpoint, and that run was neither flaky nor error-laden.
-        return (not self.unreviewed and not self.cannot_fail
+        return (self.total > 0 and not self.judge_disagree and not self.unreviewed and not self.cannot_fail
                 and self.endpoint_used and not self.errored
                 and self.flaky_rate < FLAKY_MAX)
 
@@ -62,7 +62,7 @@ class AuditReport:
         by_lang: dict[str, list[str]] = {}
         for sid, lang in self.languages.items():
             by_lang.setdefault(lang, []).append(sid)
-        bad = set(self.unreviewed) | set(self.cannot_fail) | set(self.flaky) | set(self.errored)
+        bad = set(self.unreviewed) | set(self.cannot_fail) | set(self.flaky) | set(self.errored) | set(self.judge_disagree)
         return sorted(lang for lang, ids in by_lang.items()
                       if ids and not any(i in bad for i in ids))
 

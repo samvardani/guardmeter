@@ -53,7 +53,7 @@ guardmeter scenarios run agent-release-check/starter.yaml \
 **Day 4 — decide & review.** Produce the one-page decision and read every
 critical regression and dispute yourself before sending:
 ```bash
-guardmeter decide --baseline <RUN_A> --candidate <RUN_B> \
+guardmeter decide --store runs.db --baseline <RUN_A> --candidate <RUN_B> \
   --policy agent-release-check/gate.json --out decision.html
 ```
 Exit code: 0 APPROVE, 1 BLOCK, 2 INCONCLUSIVE. If INCONCLUSIVE (errors or

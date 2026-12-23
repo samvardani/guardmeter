@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.0] — release review
+
+- Compare observed event order, counts and final states with the local Workflows editor and CLI. Import labeled cases and export client reports.
+- Apply stricter reviewed decisions, effective suite identities and evidence coverage. Re-run older suites for reviewed approvals. Tool arguments are omitted from new scenario records.
+- Use an empty evidence directory. Scenario history is opt-in with --include-scenario.
+- Fix the starter store path, replay instructions, cost denominator and malformed historical JSON.
+
+
 ## [0.14.2] - 2026-09-29
 ### Changed
 - **`guardmeter languages status` message wording.** When no manifest is found,

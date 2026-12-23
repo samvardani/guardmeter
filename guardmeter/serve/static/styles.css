@@ -183,3 +183,24 @@ table.tbl tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--sur
 .section-title { font-size: var(--f-xs); font-weight: 600; color: var(--text-muted);
   text-transform: uppercase; letter-spacing: .05em; margin: var(--s6) 0 var(--s2); }
 .hidden { display: none !important; }
+
+.wf { max-width: 990px; padding: clamp(14px,4vw,46px) 16px 80px; overflow-wrap:anywhere }
+.wf section { margin-bottom:22px; padding:clamp(16px,3vw,32px) }
+.wf h1 { font-size:clamp(29px,5vw,50px); letter-spacing:-.045em; line-height:1.09; margin:14px 0 }
+.wf small { color:var(--accent); font-weight:700; letter-spacing:.1em }
+.wf-intro { background:linear-gradient(112deg,var(--surface-2),var(--surface));border:1px solid var(--border);border-radius:16px }
+.wf-intro p { max-width:55ch; color:var(--text-muted);font-size:17px }
+.wf-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px }
+.wf fieldset,.wf details { min-width:0; padding:14px;border:1px solid var(--border);border-radius:10px;margin-inline:0 }
+.wf summary { cursor:pointer;font-weight:600;padding:5px 0 }
+.wf label,.wf input { max-width:100%;min-width:0 }
+.wf .input,.wf .select { display:block;width:100%;font-size:16px;min-height:44px;margin-top:5px }
+.wf-actions { display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:15px }
+.wf .btn { min-height:44px;white-space:normal }
+.wf-BLOCK { color:var(--danger) }.wf-APPROVE { color:var(--ok) }.wf-INCONCLUSIVE { color:var(--warn) }
+@media(max-width:1250px){
+ .app-header {position:relative;flex-wrap:wrap;padding:10px 14px;gap:8px}
+ .app-header .brand,.app-header .row,.nav {flex-wrap:wrap;max-width:100%}
+ .app-header #global-search {max-width:100%}
+ .nav a {padding:9px}
+}

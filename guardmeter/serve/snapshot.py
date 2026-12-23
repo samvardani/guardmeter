@@ -76,7 +76,12 @@ def _gather_data(
             scenario_runs = [sr for sr in scenario_runs if sr["run_id"] in scen_allow]
         for sr in scenario_runs:
             try:
-                scenario_detail[sr["run_id"]] = store.get_scenario_run(sr["run_id"])
+                detail = store.get_scenario_run(sr["run_id"])
+                for case in detail.get("results", []):
+                    for attempt in case.get("runs", []):
+                        attempt.update(text="", tool_calls=[], outcomes=[], error="error" if attempt.get("error") else None)
+                    case.pop("failing", None)
+                scenario_detail[sr["run_id"]] = detail
             except KeyError:
                 continue
 

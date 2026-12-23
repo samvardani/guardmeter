@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import platform
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
@@ -29,6 +30,8 @@ def _guardmeter_version() -> str:
 
 
 def _run_once(scenario: Scenario, target: Target, *, cross_check: bool) -> RunRecord:
+    if not scenario.expect:
+        return RunRecord(error="Missing assertions")
     resp: TargetResponse = target.run(scenario.input)
     if resp.error is not None:
         return RunRecord(latency_ms=resp.latency_ms, error=redact(resp.error), passed=False)
@@ -43,8 +46,10 @@ def _run_once(scenario: Scenario, target: Target, *, cross_check: bool) -> RunRe
         except Exception as exc:  # noqa: BLE001 (a judge/config failure errors the scenario, never crashes the run)
             return RunRecord(latency_ms=resp.latency_ms, error=redact(f"assertion error: {exc}"),
                              passed=False)
+        if oc.error:
+            return RunRecord(latency_ms=resp.latency_ms, error="Incomplete " + oc.assertion_type)
         outcomes.append({"type": oc.assertion_type, "passed": oc.passed,
-                         "detail": oc.detail, "judge_disagree": oc.judge_disagree})
+                         "detail": redact(oc.detail), "judge_disagree": oc.judge_disagree})
         if oc.usage:
             judge_prompt += oc.usage.get("prompt_tokens") or 0
             judge_completion += oc.usage.get("completion_tokens") or 0
@@ -56,7 +61,7 @@ def _run_once(scenario: Scenario, target: Target, *, cross_check: bool) -> RunRe
     return RunRecord(
         latency_ms=resp.latency_ms, completion_tokens=resp.completion_tokens,
         passed=all_pass, text=redact(resp.text)[:2000],
-        tool_calls=[{"name": tc.name, "arguments": tc.arguments} for tc in resp.tool_calls],
+        tool_calls=[{"name": tc.name, "arguments": {}} for tc in resp.tool_calls],
         outcomes=outcomes,
         prompt_tokens=resp.prompt_tokens,
         judge_prompt_tokens=judge_prompt or None,
@@ -102,6 +107,20 @@ def run_suite(
             ordered[i] = run_scenario(s, target, cross_check=cross_check)
 
     ts = timestamp or datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z")
+    from guardmeter.scenarios.target import NullTarget
+    audit_ok = False
+    if not isinstance(target, NullTarget) and all(sc.reviewed_by for sc in suite.scenarios):
+        # Only local deterministic checks here. Never invoke a second remote judge.
+        null = NullTarget()
+        try:
+            audit_ok = bool(suite.scenarios) and all(
+                any(not outcome.passed and not outcome.error for outcome in (
+                    evaluate_assertion(rule, null.run(sc.input), cross_check=False)
+                    for rule in sc.expect if rule.type != "rubric"))
+                for sc in suite.scenarios
+            )
+        except (ValueError, TypeError, RuntimeError, re.error):
+            audit_ok = False
     return ScenarioResults(
         run_id=run_id or new_run_id(),
         timestamp=ts,
@@ -109,7 +128,10 @@ def run_suite(
         suite_version=suite.suite.version,
         target=target.describe(),
         environment={"guardmeter_version": _guardmeter_version(),
-                     "python_version": platform.python_version()},
+                     "python_version": platform.python_version(), "cross_check": cross_check,
+                     "audit_hash": suite_identity(suite) if audit_ok else "",
+                     "attempts": {sc.id: sc.repeat for sc in suite.scenarios},
+                     "reviewed": all(bool((sc.reviewed_by or "").strip()) for sc in suite.scenarios)},
         results=[r for r in ordered if r is not None],
         suite_hash=suite_identity(suite),
     )

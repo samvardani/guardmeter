@@ -10,6 +10,8 @@
       "agent-tools": 1.0,
       "format": 0.9,
       "support": 0.9
-    }
+    },
+    "require_review": true,
+    "strict_critical": true
   }
 }

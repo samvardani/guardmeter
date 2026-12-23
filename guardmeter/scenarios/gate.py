@@ -22,12 +22,13 @@ def check_scenario_gate(aggregate: dict[str, Any], thr: ScenarioThresholds) -> t
     # ── coverage / trust: these make the result inconclusive ──
     total = aggregate.get("total")
     pr = aggregate.get("pass_rate")
-    if not total or total < thr.min_total or pr is None:
+    evaluable = aggregate.get("evaluable", (total or 0) - (aggregate.get("errored") or 0)
+                               - (aggregate.get("judge_disagree") or 0))
+    if not total or evaluable < max(1, thr.min_total) or pr is None:
         # Errored/disputed scenarios are not evaluable, so don't count them as
         # coverage — the denominator that decides the verdict is the evaluable set.
         errored = aggregate.get("errored", 0) or 0
         disputed = aggregate.get("judge_disagree", 0) or 0
-        evaluable = (total or 0) - errored - disputed
         detail = [f"{errored} errored"]
         if disputed:
             detail.append(f"{disputed} disputed")

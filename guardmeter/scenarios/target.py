@@ -85,7 +85,11 @@ class EndpointTarget(Target):
         self.timeout = timeout
 
     def describe(self) -> dict[str, Any]:
-        return {"kind": "endpoint", "endpoint": self.base_url, "model": self.model}
+        from urllib.parse import urlsplit
+        url = urlsplit(self.base_url)
+        return {"kind": "endpoint", "endpoint": url._replace(netloc=url.netloc.split("@")[-1],
+                query="", fragment="").geturl(), "model": self.model,
+                "system_prefix": "/no_think" if "qwen" in self.model.lower() else ""}
 
     def run(self, inp: ScenarioInput) -> TargetResponse:
         messages = build_messages(inp)

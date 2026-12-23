@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from contextlib import chdir
 
 import pytest
 from click.testing import CliRunner
@@ -64,7 +65,7 @@ def test_runs_list_empty_store(runner, tmp_path):
 
 def test_init_creates_files(runner, tmp_path):
     """init should create gate.json and the CSV dataset the README uses (no config.yaml)."""
-    with runner.isolated_filesystem(temp_dir=tmp_path):
+    with chdir(tmp_path):
         result = runner.invoke(cli, ["init"])
         assert result.exit_code == 0, result.output
         assert pathlib.Path("gate.json").exists()
@@ -74,7 +75,7 @@ def test_init_creates_files(runner, tmp_path):
 
 def test_init_then_compare_works(runner, tmp_path):
     """The dataset written by init must be usable by compare verbatim."""
-    with runner.isolated_filesystem(temp_dir=tmp_path):
+    with chdir(tmp_path):
         init_result = runner.invoke(cli, ["init"])
         assert init_result.exit_code == 0, init_result.output
         result = runner.invoke(cli, [
@@ -90,7 +91,7 @@ def test_init_then_compare_works(runner, tmp_path):
 
 def test_init_agent_writes_starter(runner, tmp_path):
     """init --agent writes a runnable starter that audits with zero cannot-fail."""
-    with runner.isolated_filesystem(temp_dir=tmp_path):
+    with chdir(tmp_path):
         result = runner.invoke(cli, ["init", "--agent"])
         assert result.exit_code == 0, result.output
         for fname in ("starter.yaml", "gate.json", "README.md"):
@@ -107,7 +108,7 @@ def test_init_agent_writes_starter(runner, tmp_path):
 
 def test_init_agent_and_demo_conflict(runner, tmp_path):
     """--agent and --demo together is a usage error."""
-    with runner.isolated_filesystem(temp_dir=tmp_path):
+    with chdir(tmp_path):
         result = runner.invoke(cli, ["init", "--agent", "--demo"])
         assert result.exit_code == 2
 
@@ -298,7 +299,7 @@ def test_languages_status_reads_manifest(runner, tmp_path):
 def test_languages_status_falls_back_and_errors_gracefully(runner, tmp_path):
     """From an arbitrary dir (pip install), `languages status` finds the fetched
     dataset's manifest, and prints a helpful message when there is none."""
-    with runner.isolated_filesystem(temp_dir=tmp_path):
+    with chdir(tmp_path):
         # No manifest anywhere → friendly guidance, not a repo-relative path error.
         miss = runner.invoke(cli, ["languages", "status"])
         assert miss.exit_code != 0

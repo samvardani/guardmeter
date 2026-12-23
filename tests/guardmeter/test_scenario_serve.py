@@ -94,8 +94,24 @@ def test_evidence_includes_scenario_runs(tmp_path):
                    EvalConfig()).run()
     store.save_run(ev)
     store.save_scenario_run(_results())
-    zip_path = build_evidence(store, ev.run_id, tmp_path / "ev")
+    private = build_evidence(store, ev.run_id, tmp_path / "private")
+    with zipfile.ZipFile(private) as archive:
+        assert "scenario-runs.json" not in archive.namelist()
+        assert b"scn-abc12345" not in archive.read("dashboard.html")
+    zip_path = build_evidence(store, ev.run_id, tmp_path / "ev", scenario_ids=("scn-abc12345",))
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
         assert "scenario-runs.json" in names
         assert "scn-abc12345" in zf.read("scenario-runs.json").decode()
+
+
+def test_workflow_api(app):
+    _, body = _req(app + "/api/workflows/demo")
+    demo = json.loads(body)
+    data = json.dumps({"policy":demo["policy"],"raw":json.dumps(demo["records"])}).encode()
+    with urllib.request.urlopen(app+"/api/workflows",data,timeout=5) as response:
+        result = json.load(response)
+    assert result["verdict"]=="BLOCK" and "SYNTHETIC DEMO" in result["html"]
+    with urllib.request.urlopen(app+"/api/workflows",json.dumps({"conversations":
+            "case,initial,expected_events,expected_final\na,new,create,done"}).encode(),timeout=5) as response:
+        assert json.load(response)["rules"][0]["case"]=="a"

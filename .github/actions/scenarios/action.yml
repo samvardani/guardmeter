@@ -20,7 +20,7 @@ inputs:
   version:
     description: 'guardmeter version to install, or "local"'
     required: false
-    default: "0.14.0"
+    default: "0.15.0"
   python-version:
     description: "Python version"
     required: false
@@ -37,24 +37,32 @@ runs:
         python-version: ${{ inputs.python-version }}
     - name: Install guardmeter
       shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
       run: |
-        if [ "${{ inputs.version }}" = "local" ]; then pip install -e "."; else pip install "guardmeter==${{ inputs.version }}"; fi
+        if [ "$VERSION" = local ]; then
+          pip install -e .
+        elif [ "$VERSION" = "0.15.0" ]; then
+          pip install "$GITHUB_ACTION_PATH/../../.."
+        else
+          pip install "guardmeter==$VERSION"
+        fi
     - name: Decide
       id: decide
       shell: bash
-      # Never needs the customer's endpoint keys: it decides on already-produced
-      # run artifacts. Exit code: 0 APPROVE, 1 BLOCK, 2 INCONCLUSIVE.
+      env:
+        BASE: ${{ inputs.baseline-run }}
+        CAND: ${{ inputs.candidate-run }}
+        POLICY: ${{ inputs.policy }}
+        PRICES: ${{ inputs.price-file }}
       run: |
-        set +e
-        guardmeter decide \
-          --baseline-file "${{ inputs.baseline-run }}" \
-          --candidate-file "${{ inputs.candidate-run }}" \
-          --policy "${{ inputs.policy }}" \
-          --out decision.html --out decision.md \
-          --pr-comment decision-comment.md \
-          ${{ inputs.price-file && format('--price-file {0}', inputs.price-file) || '' }}
-        echo "exit_code=$?" >> "$GITHUB_OUTPUT"
-        cat decision-comment.md >> "$GITHUB_STEP_SUMMARY"
+        args=()
+        if [ -n "$PRICES" ]; then args+=(--price-file "$PRICES"); fi
+        code=0
+        guardmeter decide --baseline-file "$BASE" --candidate-file "$CAND" --policy "$POLICY" \
+          --out decision.html --out decision.md --pr-comment decision-comment.md "${args[@]}" || code=$?
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        if [ -s decision-comment.md ]; then cat decision-comment.md >> "$GITHUB_STEP_SUMMARY"; else exit 2; fi
     - name: Upload decision report
       if: always()
       uses: actions/upload-artifact@v7
@@ -67,7 +75,7 @@ runs:
       # Only on same-repo pull requests: fork PRs get a read-only token, so skip
       # rather than fail. No secrets are used here beyond the repo token.
       if: >-
-        always() && github.event_name == 'pull_request' &&
+        always() && steps.decide.outcome == 'success' && github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository
       shell: bash
       env:

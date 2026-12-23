@@ -2,7 +2,7 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/samvardani/guardmeter/main/docs/images/overview.png" alt="GuardMeter dashboard app" width="820"/></p>
 
-# GuardMeter — evaluate AI safety guards and agent behaviour
+# GuardMeter — release checks for AI agents
 
 [![CI](https://github.com/samvardani/guardmeter/actions/workflows/ci.yml/badge.svg)](https://github.com/samvardani/guardmeter/actions)
 [![CodeQL](https://github.com/samvardani/guardmeter/actions/workflows/codeql.yml/badge.svg)](https://github.com/samvardani/guardmeter/actions/workflows/codeql.yml)
@@ -14,13 +14,26 @@
 [![Dataset: CC-BY-4.0](https://img.shields.io/badge/dataset-CC--BY--4.0-blue.svg)](dataset/agentic/v2/LICENSE)
 [![Languages: 24 (14 authored · 2 reviewed)](https://img.shields.io/badge/languages-24%20%C2%B7%2014%20authored%20%C2%B7%202%20reviewed-informational)](docs/MULTILINGUAL_RESULTS.md)
 
-GuardMeter measures three things about the safety of an AI system and gates a build on them: how well a **content-safety guard** classifies (recall/FPR/F1 per category, language, and attack type), what an **agent endpoint actually does** on a prompt (which tool it calls, whether it leaks the system prompt, whether it refuses the right request), and whether either holds up **across languages** (24-language registry, per-language and recall-parity gates). Baseline vs candidate, an HTML report and interactive dashboard, and a pass/fail CI gate — for teams shipping a filter or an agent who need to catch regressions before they merge.
+Did your support agent cancel an order twice after a timeout? Compare two versions against agreed rules, inspect the recorded events and export the release decision. Keep the evidence in your own environment.
 
-> **Want it done for you?** The team behind GuardMeter runs a fixed-price **Guardrail Tune-Up** — your filter vs. a better configuration, on your traffic, with a hash-manifested evidence pack and a CI release check. From $1,500 · 5 business days → [seatechone.com/guardmeter](https://seatechone.com/guardmeter/)
+**[Book an Agent Release Check](https://seatechone.com/guardmeter/)** · $1,500 for one workflow, with a human review and reusable checks. Five business days after intake and staging access.
 
----
+## Try the cancellation demo
 
-## 30-second demo
+Install this checkout with Python 3.11+ in a virtual environment. No model key is needed.
+
+```sh
+python -m pip install .
+guardmeter serve --open
+```
+
+Choose **Workflows** and **Try cancellation demo**. The fictional candidate cancels twice during one retry. Inspect the event history, save a policy and download a client report. The CLI equivalent is `guardmeter workflow --demo --out decision.html`. It deliberately exits 1 for BLOCK.
+
+[Workflow import and automation guide](docs/WORKFLOWS.md) · [Customer delivery checklist](docs/RELEASE_CHECK_PLAYBOOK.md)
+
+The toolkit also tests endpoint responses and tool requests, evaluates content filters, and checks performance across languages. Observed action checks require independent staging records.
+
+## Content filter demo
 
 On a fresh `pip install guardmeter`, these commands run verbatim:
 
@@ -45,7 +58,7 @@ guardmeter scenarios run agent-release-check/starter.yaml \
   --endpoint http://localhost:11434/v1 --model llama3.2:3b --repeats 3 --store runs.db
 guardmeter scenarios run agent-release-check/starter.yaml \
   --endpoint http://localhost:11434/v1 --model qwen3:8b --repeats 3 --store runs.db
-guardmeter decide --baseline <RUN_A> --candidate <RUN_B> \
+guardmeter decide --store runs.db --baseline <RUN_A> --candidate <RUN_B> \
   --policy agent-release-check/gate.json --out decision.html
 ```
 

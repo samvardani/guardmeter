@@ -1,7 +1,7 @@
 [project]
 name = "guardmeter"
-version = "0.14.2"
-description = "Benchmark, compare, and gate AI safety guards"
+version = "0.15.0"
+description = "Verify agent workflows, compare releases and evaluate AI safety guards"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Sam Vardani" }, { name = "SEATECHONE LLC", email = "hello@seatechone.com" }]

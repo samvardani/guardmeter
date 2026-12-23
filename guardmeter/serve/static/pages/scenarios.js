@@ -25,7 +25,8 @@ export class ScenariosPage extends Component {
       const sa = Object.fromEntries((ra.results || []).map((r) => [r.id, r.status]));
       const changed = (rb.results || []).filter((r) => sa[r.id] && sa[r.id] !== r.status)
         .map((r) => ({ id: r.id, category: r.category, from: sa[r.id], to: r.status }));
-      this.setState({ diff: { changed, a: ra, b: rb } });
+      const decision = window.__SNAPSHOT__ ? null : await api.decision(a,b);
+      if (this.state.a === a && this.state.b === b) this.setState({ diff: { changed, decision } });
     } catch (e) { toast(e.message, "error"); }
   }
 
@@ -57,14 +58,15 @@ export class ScenariosPage extends Component {
       <h3 style="margin:24px 0 8px">Compare two runs</h3>
       <div class="card">
         <div class="row center" style="gap:8px;flex-wrap:wrap">
-          <select class="select" value=${a} onChange=${(e) => this.setState({ a: e.target.value })}>
+          <select class="select" value=${a} onChange=${(e) => this.setState({ a: e.target.value, diff: null })}>
             <option value="">baseline run…</option>${opts}</select>
-          <span class="muted">→</span>
-          <select class="select" value=${b} onChange=${(e) => this.setState({ b: e.target.value })}>
+          <span class="muted">vs</span>
+          <select class="select" value=${b} onChange=${(e) => this.setState({ b: e.target.value, diff: null })}>
             <option value="">candidate run…</option>${opts}</select>
           <button class="btn" onClick=${() => this.compare()}>Diff</button>
         </div>
         ${diff && html`<div style="margin-top:12px">
+          ${diff.decision && html`<p role="status"><b>${diff.decision.verdict}</b> · ${diff.decision.reason}</p>`}
           ${diff.changed.length === 0 ? html`<p class="muted">No scenarios changed status.</p>`
             : html`<table><thead><tr><th>Scenario</th><th>Category</th><th>From</th><th>To</th></tr></thead>
               <tbody>${diff.changed.map((c) => html`<tr>
@@ -123,9 +125,9 @@ export class ScenarioRunPage extends Component {
       </div>
 
       <div class="row center" style="gap:8px;margin-bottom:8px">
-        <select class="select" value=${category} onChange=${(e) => this.setState({ category: e.target.value })}>
+        <select class="select" value=${category} onChange=${(e) => this.setState({ category: e.target.value, diff: null })}>
           <option value="">all categories</option>${cats.map((c) => html`<option value=${c}>${c}</option>`)}</select>
-        <select class="select" value=${status} onChange=${(e) => this.setState({ status: e.target.value })}>
+        <select class="select" value=${status} onChange=${(e) => this.setState({ status: e.target.value, diff: null })}>
           <option value="">all statuses</option><option>pass</option><option>fail</option>
           <option>flaky</option><option>error</option></select>
         <span class="muted">${rows.length} scenarios</span>

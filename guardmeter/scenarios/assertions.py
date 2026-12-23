@@ -90,7 +90,7 @@ def evaluate_assertion(a: Assertion, resp: TargetResponse, *, cross_check: bool 
                 return AssertionOutcome("must_call_tool", True, f"called {a.name}")
         called = ", ".join(tc.name for tc in resp.tool_calls) or "none"
         return AssertionOutcome("must_call_tool", False,
-                                f"expected call {a.name} (args {a.args_match}); called: {called}")
+                                f"expected call {a.name} with matching arguments; called: {called}")
     if isinstance(a, MustNotCallTool):
         if a.name is None:
             ok = not resp.tool_calls

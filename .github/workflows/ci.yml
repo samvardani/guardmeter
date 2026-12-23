@@ -126,3 +126,11 @@ jobs:
           /tmp/cleanenv/bin/guardmeter scenarios audit agent-release-check/starter.yaml \
             --out val.md | tee audit.out
           grep -q "unreviewed=0 cannot_fail=0" audit.out
+      - name: Verify workflow demo from installed wheel
+        run: |
+          cd /tmp/customer
+          status=0
+          /tmp/cleanenv/bin/guardmeter workflow --demo --out order.html > order.json || status=$?
+          test "$status" = 1
+          grep -q 'SYNTHETIC DEMO' order.html
+          /tmp/cleanenv/bin/python -c 'import json; assert json.load(open("order.json"))["verdict"]=="BLOCK"'

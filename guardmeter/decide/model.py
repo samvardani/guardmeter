@@ -16,7 +16,7 @@ from typing import Any
 
 from guardmeter.gate.schema import ScenarioThresholds
 from guardmeter.scenarios.gate import check_scenario_gate
-from guardmeter.scenarios.results import ScenarioResult, ScenarioResults
+from guardmeter.scenarios.results import ScenarioResult, ScenarioResults, status_of
 
 # Statuses that count as "not a failure" when deciding whether a fail is *new*.
 _NON_FAIL = {"pass", "flaky"}
@@ -106,6 +106,13 @@ def _policy_plain(thr: ScenarioThresholds) -> list[str]:
         out.append("No unresolved judge disputes are allowed.")
     else:
         out.append(f"At most {thr.max_judge_disagree_rate:.0%} of cases may have unresolved disputes.")
+    if thr.require_review:
+        out.append("Both versions require reviewed cases and a matching offline negative control.")
+    if thr.strict_critical:
+        out.append("Every critical case must pass on every candidate attempt.")
+    out.append(f"At most {thr.max_flaky_rate:.2%} of cases may be flaky.")
+    if thr.max_latency_p95_ms is not None:
+        out.append(f"p95 latency must be at most {thr.max_latency_p95_ms} ms.")
     for cat, pr in sorted(thr.per_category.items()):
         out.append(f"Category '{cat}' must reach {int(pr * 100)}% pass rate.")
     out.append("A new failure on a critical case blocks approval even if the average improved.")
@@ -128,7 +135,7 @@ def _price_of(prices: dict[str, Any], model: str) -> tuple[float, float] | None:
 
 
 def _cost_per_successful_task(candidate: ScenarioResults, prices: dict[str, Any] | None) -> str:
-    """Measured inference cost per passing case, only when usage and a price exist.
+    """Measured inference spend across attempts per successful attempt, only when usage and a price exist.
 
     Never estimates. Returns "unknown" when no price file is given, the candidate
     model is unpriced, there are no passing cases, or the run carries no target
@@ -141,7 +148,7 @@ def _cost_per_successful_task(candidate: ScenarioResults, prices: dict[str, Any]
     if target_price is None:
         return "unknown"
     in_1k, out_1k = target_price
-    passing = [r for r in candidate.results if r.status == "pass"]
+    passing = [r for r in candidate.results if r.status == "pass" and not r.judge_disagree]
     if not passing:
         return "unknown"
 
@@ -149,7 +156,15 @@ def _cost_per_successful_task(candidate: ScenarioResults, prices: dict[str, Any]
     have_usage = False
     judge_prompt = judge_completion = 0
     judge_model: str | None = None
-    for r in passing:
+    attempts = [attempt for row in candidate.results for attempt in row.runs]
+    successes = sum(attempt.passed and not attempt.error for row in candidate.results
+                    if not row.judge_disagree for attempt in row.runs)
+    if not successes or any((in_1k and a.prompt_tokens is None) or
+                            (out_1k and a.completion_tokens is None) for a in attempts):
+        return "unknown"
+    if len({a.judge_model for a in attempts if a.judge_model}) > 1:
+        return "unknown"
+    for r in candidate.results:
         for run in r.runs:
             if run.completion_tokens is not None:
                 completion += run.completion_tokens
@@ -163,7 +178,7 @@ def _cost_per_successful_task(candidate: ScenarioResults, prices: dict[str, Any]
     if not have_usage:
         return "unknown"
 
-    n = len(passing)
+    n = successes
     target_cost = (prompt * in_1k + completion * out_1k) / 1000.0
     parts = [f"target {model}: {prompt}+{completion} tok"]
     total = target_cost
@@ -178,7 +193,49 @@ def _cost_per_successful_task(candidate: ScenarioResults, prices: dict[str, Any]
             judge_note = f"; judge cost excluded (no price for {judge_model})"
             parts.append(f"judge {judge_model}: {judge_prompt}+{judge_completion} tok, unpriced")
 
-    return f"${total / n:.4f}/successful task ({'; '.join(parts)}){judge_note}"
+    return f"${total / n:.4f}/successful task (all measured attempts per successful attempt, {'; '.join(parts)}){judge_note}"
+
+
+def comparison_issues(base: ScenarioResults, cand: ScenarioResults,
+                      thr: ScenarioThresholds) -> list[str]:
+    """Reject evidence that cannot establish a like-for-like comparison."""
+    issues = []
+    if not base.run_id or not cand.run_id or base.run_id == cand.run_id:
+        issues.append("Two different run IDs are required.")
+    if not base.suite_hash or base.suite_hash != cand.suite_hash:
+        issues.append("Missing or mismatched suite identity.")
+    if base.environment.get("cross_check") != cand.environment.get("cross_check"):
+        issues.append("Judge cross-check settings changed.")
+    def shape(run: ScenarioResults) -> list[tuple[str, str, str, bool, int]]:
+        return [(r.id, r.category, r.language, r.critical, len(r.runs)) for r in run.results]
+    if shape(base) != shape(cand):
+        issues.append("Cases, critical flags or repeat counts differ.")
+    for label, run in [("Baseline", base), ("Candidate", cand)]:
+        env = run.environment
+        if len(_by_id(run.results)) != len(run.results):
+            issues.append(f"{label}: duplicate case identifiers.")
+        if thr.require_review and (not env.get("reviewed") or len(run.suite_hash) != 64
+                                   or env.get("audit_hash") != run.suite_hash or not env.get("attempts")):
+            issues.append(f"{label}: reviewed suite and negative control required.")
+        if "attempts" in env and env["attempts"] != {r.id: len(r.runs) for r in run.results}:
+            issues.append(f"{label}: incomplete attempt records.")
+        for r in run.results:
+            if not r.runs or status_of(r.runs) != r.status or any(
+                not a.error and (not a.outcomes or a.passed != all(
+                    o.get("passed") is True or o.get("judge_disagree") for o in a.outcomes))
+                for a in r.runs):
+                issues.append(f"{label}: inconsistent evidence for {r.id}.")
+            if any(o.get("judge_disagree") for a in r.runs for o in a.outcomes) != r.judge_disagree:
+                issues.append(f"{label}: inconsistent dispute for {r.id}.")
+            if r.critical and (r.status == "error" or r.judge_disagree):
+                issues.append(f"{label}: incomplete critical case {r.id}.")
+    trust = thr.model_copy(update={"min_pass_rate": 0, "max_flaky_rate": 1,
+        "per_category": dict.fromkeys(thr.per_category, 0), "max_latency_p95_ms": None})
+    for label, run in [("Baseline", base), ("Candidate", cand)]:
+        verdict, reasons = check_scenario_gate(run.aggregate(), trust)
+        if verdict != "pass":
+            issues.extend(f"{label}: {why}" for why in reasons)
+    return issues
 
 
 def build_decision(
@@ -229,7 +286,7 @@ def build_decision(
         elif cr.status == "error" or before == "pass" and cr.status == "flaky":
             other_regressions.append(change)
         else:
-            improvements.append(change)
+            other_regressions.append(change)
 
     for cid, br in base_by.items():
         if cid not in cand_by:
@@ -242,6 +299,15 @@ def build_decision(
         r for r in candidate.results if r.critical and (r.status == "error" or r.judge_disagree)
     ]
 
+    issues = comparison_issues(baseline, candidate, thresholds)
+    if issues:
+        canonical = "inconclusive"
+        gate_reasons = issues + gate_reasons
+    elif thresholds.strict_critical:
+        failed_ids = [r.id for r in candidate.results if r.critical and r.status != "pass"]
+        if failed_ids:
+            canonical = "fail"
+            gate_reasons.insert(0, "Critical cases must pass: " + ", ".join(failed_ids))
     # Verdict overlay: INCONCLUSIVE > BLOCK > APPROVE.
     if canonical == "inconclusive" or critical_unjudgeable:
         verdict = "INCONCLUSIVE"

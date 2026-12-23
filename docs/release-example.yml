@@ -1,0 +1,32 @@
+# Copy to a private CI repository. Use a trusted branch and sanitized staging targets.
+name: Agent release
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '20 7 * * 1'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: pip install git+https://github.com/samvardani/guardmeter.git@main
+      - name: Record independent staging runs
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          STAGING_KEY: ${{ secrets.STAGING_KEY }}
+          BASE: ${{ vars.BASELINE_MODEL }}
+          CAND: ${{ vars.CANDIDATE_MODEL }}
+        run: |
+          test "$BASE" != "$CAND"
+          guardmeter scenarios run starter.yaml --endpoint "$STAGING_URL" --model "$BASE" --key-env STAGING_KEY --repeats 3 --store runs.db --json > base.json
+          guardmeter scenarios run starter.yaml --endpoint "$STAGING_URL" --model "$CAND" --key-env STAGING_KEY --repeats 3 --store runs.db --json > candidate.json
+      - uses: samvardani/guardmeter/.github/actions/scenarios@main
+        with:
+          baseline-run: base.json
+          candidate-run: candidate.json
+          policy: gate.json

@@ -173,12 +173,12 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
     def _read_json(self) -> Any:
         """Read and parse a JSON body; sends 413/400 and returns None on failure."""
         length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length)
-        if length > MAX_BODY_BYTES or len(raw) > MAX_BODY_BYTES:
+        limit = 2_000_000 if self.path == "/api/workflows" else MAX_BODY_BYTES
+        if length < 0 or length > limit:
             self._send_json(413, {"error": "request body too large"})
             return None
         try:
-            return json.loads(raw.decode("utf-8"))
+            return json.loads(self.rfile.read(length).decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._send_json(400, {"error": "invalid JSON"})
             return None
@@ -211,6 +211,9 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
         elif path.startswith("/static/"):
             found = read_static(path[len("/static/"):])
             self._send(200, found[0], found[1]) if found else self._send_json(404, {"error": "not found"})
+        elif path == "/api/workflows/demo":
+            from guardmeter.workflows import demo
+            self._send_json(200, demo(), {"Cache-Control": "no-store"})
         elif path == "/api/guards":
             from guardmeter.core.registry import list_guards
             self._send_json(200, {"guards": list_guards(), "default": self._default_guards()})
@@ -284,6 +287,8 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
             return
         if path == "/api/try":
             self._post_try()
+        elif path in ("/api/workflows", "/api/scenario-decision"):
+            self._post_review(path)
         elif path == "/api/compare":
             self._post_compare()
         elif path == "/api/gate/evaluate":
@@ -292,6 +297,30 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
             self._post_rollout_hook()
         else:
             self._send_json(404, {"error": "not found"})
+
+    def _post_review(self, path: str) -> None:
+        import csv
+
+        from guardmeter.serve.api import compare_stored
+        from guardmeter.workflows import Policy, compare, read_rows, report
+        body = self._read_json()
+        if body is None:
+            return
+        try:
+            if path == "/api/scenario-decision":
+                result = compare_stored(self._store(), body["baseline"], body["candidate"])
+            else:
+                if "conversations" in body:
+                    from guardmeter.workflows import draft_cases
+                    self._send_json(200, {"rules": draft_cases(body["conversations"])})
+                    return
+                policy = Policy.model_validate(body["policy"])
+                records = read_rows(body["raw"], body.get("mapping"))
+                result = compare(policy, records, body.get("only"))
+                result["html"] = report(result)
+            self._send_json(200, result, {"Cache-Control": "no-store"})
+        except (KeyError, TypeError, ValueError, AttributeError, csv.Error):
+            self._send_json(400, {"error": "Check required fields, distinct versions and unique case IDs."})
 
     def _post_rollout_hook(self) -> None:
         """Run a scenario suite against a rollout target and return pass/regressions."""
@@ -306,7 +335,7 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
         timeout = float(getattr(self.server, "hook_timeout", 300.0))
         try:
             result = run_rollout_hook(self._store(), data, timeout)
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, KeyError, ValueError) as exc:
             self._send_json(400, {"error": str(exc)})
             return
         except TimeoutError:

@@ -78,7 +78,7 @@ def _answered_matcher(store, run_id: str):
 @click.group()
 @click.version_option()
 def cli() -> None:
-    """GuardMeter — benchmark, compare, and gate your AI safety guards."""
+    """GuardMeter — check agent releases, workflows and AI safety guards."""
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
 
@@ -717,6 +717,9 @@ def _gate_scenario_run(store, scenario_run, cfg_path, suite_path, allow_unvalida
     if suite_path:
         from guardmeter.scenarios.audit import audit_suite
         suite = _load_suite_or_exit(suite_path)
+        from guardmeter.scenarios.schema import suite_identity
+        if suite_identity(suite) != data.get("suite_hash"):
+            inconclusive.append("Suite does not match this run, including repeat counts.")
         rep = audit_suite(suite, None)  # static + cannot-fail, no endpoint
         if (rep.unreviewed or rep.cannot_fail) and not allow_unvalidated:
             inconclusive.append(
@@ -725,7 +728,15 @@ def _gate_scenario_run(store, scenario_run, cfg_path, suite_path, allow_unvalida
     elif not allow_unvalidated:
         inconclusive.append("no --suite given to verify validation (use --allow-unvalidated to skip)")
 
+    if thr.require_review:
+        env = data.get("environment", {})
+        if not env.get("reviewed") or not env.get("audit_hash") or env["audit_hash"] != data.get("suite_hash"):
+            inconclusive.append("Matching review required")
     thr_verdict, thr_reasons = check_scenario_gate(aggregate, thr)
+    if thr.strict_critical and any(r.get("critical") and r["status"] in ("fail", "flaky")
+                                   for r in data.get("results", [])):
+        thr_verdict = "fail"
+        thr_reasons.append("Critical failure")
     failures = thr_reasons if thr_verdict == "fail" else []
     if thr_verdict == "inconclusive":
         inconclusive.extend(thr_reasons)
@@ -820,6 +831,7 @@ def scenarios_run(suite_path: str, endpoint: str | None, model: str | None, key_
          f"(concurrency={concurrency}) …")
     results = run_suite(suite, target, concurrency=max(1, concurrency), cross_check=not no_cross)
 
+    results.environment.update(suite_file=Path(suite_path).name, repeats=repeats, key_env=key_env)
     store = _get_store(store_path)
     store.save_scenario_run(results)
     agg = results.aggregate()
@@ -1187,13 +1199,14 @@ def verify_report(report_dir: str) -> None:
 @click.option("--gate", "gate_path", default=None, type=click.Path(exists=True),
               help="Gate policy to evaluate and include (default: a permissive record-only gate)")
 @click.option("--store", "store_path", default=None, help="Override DB path")
-def evidence(run_id: str, out_dir: str, gate_path: str | None, store_path: str | None) -> None:
+@click.option("--include-scenario", "scenario_ids", multiple=True, help="Opt in one scenario run ID")
+def evidence(scenario_ids: tuple[str, ...], run_id: str, out_dir: str, gate_path: str | None, store_path: str | None) -> None:
     """Write a self-contained, hash-manifested audit bundle for a run and zip it."""
     from guardmeter.report.evidence import build_evidence
 
     store = _get_store(store_path)
     try:
-        zip_path = build_evidence(store, run_id, out_dir, gate_path)
+        zip_path = build_evidence(store, run_id, out_dir, gate_path, scenario_ids=scenario_ids)
     except (KeyError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"✅ Evidence pack written: {zip_path}")
@@ -1205,20 +1218,27 @@ def evidence(run_id: str, out_dir: str, gate_path: str | None, store_path: str |
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _rerun_command(baseline: Any, candidate: Any, policy_path: str, suite_hint: str) -> str:
-    """A copy-pasteable set of commands that reproduces this decision."""
-    def run_line(res: Any) -> str:
-        t = res.target or {}
-        ep = t.get("endpoint", "<endpoint>")
-        model = t.get("model", "<model>")
-        return (f"guardmeter scenarios run {suite_hint} "
-                f"--endpoint {ep} --model {model} --repeats 3 --store runs.db")
-    return (
-        f"# suite hash {candidate.suite_hash}\n"
-        f"{run_line(baseline)}   # → baseline run {baseline.run_id}\n"
-        f"{run_line(candidate)}   # → candidate run {candidate.run_id}\n"
-        f"guardmeter decide --baseline {baseline.run_id} "
-        f"--candidate {candidate.run_id} --policy {policy_path} --out decision.html"
-    )
+    """Create fresh artifacts without embedding endpoint secrets or stale IDs."""
+    from shlex import quote
+    lines = ["# Run in a fresh directory with the suite and policy. Set both endpoint variables.",
+             "set -eu"]
+    for label, run in [("baseline", baseline), ("candidate", candidate)]:
+        if run.target.get("kind") != "endpoint":
+            return "# Run both original targets again and compare the new run IDs."
+        env = run.environment
+        args = ["guardmeter scenarios run", quote(Path(env.get("suite_file") or suite_hint).name),
+                '--endpoint "${' + label.upper() + '_ENDPOINT:?}"',
+                "--model", quote(str(run.target.get("model", "")))]
+        if env.get("repeats"):
+            args += ["--repeats", str(int(env["repeats"]))]
+        if env.get("key_env"):
+            args += ["--key-env", quote(str(env["key_env"]))]
+        if env.get("cross_check") is False:
+            args.append("--no-cross-check")
+        lines.append(" ".join(args) + f" --store runs.db --json > {label}.json")
+    lines.append("guardmeter decide --baseline-file baseline.json --candidate-file candidate.json "
+                 "--policy " + quote(Path(policy_path).name) + " --out decision.html")
+    return "\n".join(lines)
 
 
 @cli.command()
@@ -1253,7 +1273,6 @@ def decide(baseline_id: str | None, candidate_id: str | None,
     """
     from guardmeter.decide.model import build_decision
     from guardmeter.decide.render import render_html, render_markdown, render_pr_comment
-    from guardmeter.gate.schema import ScenarioThresholds
     from guardmeter.scenarios.results import ScenarioResults
 
     if baseline_id and candidate_id and baseline_id == candidate_id:
@@ -1269,18 +1288,15 @@ def decide(baseline_id: str | None, candidate_id: str | None,
     try:
         baseline = _load(baseline_id, baseline_file, "baseline")
         candidate = _load(candidate_id, candidate_file, "candidate")
-    except KeyError as exc:
-        raise click.ClickException(str(exc)) from exc
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
+        raise click.UsageError("Cannot load evidence. Check the store, run IDs and artifact format.") from exc
 
     if baseline.run_id == candidate.run_id:
         raise click.UsageError("baseline and candidate must be different runs (no self-comparison)")
-    if baseline.suite_hash and candidate.suite_hash and baseline.suite_hash != candidate.suite_hash:
-        raise click.ClickException(
-            f"runs are from different suites (baseline {baseline.suite_hash} != "
-            f"candidate {candidate.suite_hash}); a decision requires the same suite")
-
     cfg = _load_gate_config(policy_path)
-    thr = cfg.scenarios or ScenarioThresholds()
+    if not cfg.scenarios:
+        raise click.UsageError("Release decisions require a scenarios policy")
+    thr = cfg.scenarios
     prices = json.loads(Path(prices_path).read_text(encoding="utf-8")) if prices_path else None
     suite_hint = f"{candidate.suite_name}.yaml"
     rerun = _rerun_command(baseline, candidate, policy_path, suite_hint)
@@ -1348,7 +1364,7 @@ def _init_agent() -> None:
     click.echo("\nAgent release check ready. Run each model version, then decide:")
     click.echo("  guardmeter scenarios run agent-release-check/starter.yaml \\")
     click.echo("    --endpoint http://localhost:11434/v1 --model llama3.2:3b --repeats 3 --store runs.db")
-    click.echo("  guardmeter decide --baseline <RUN_A> --candidate <RUN_B> \\")
+    click.echo("  guardmeter decide --store runs.db --baseline <RUN_A> --candidate <RUN_B> \\")
     click.echo("    --policy agent-release-check/gate.json --out decision.html")
 
 
@@ -1453,3 +1469,8 @@ def _load_guard_config(path: str) -> dict[str, Any]:
         import yaml
         return yaml.safe_load(text) or {}
     return json.loads(text)
+
+
+from guardmeter.workflows import workflow
+
+cli.add_command(workflow)

@@ -2,6 +2,7 @@
 import { render, Component } from "/static/preact.module.js";
 import { html, toast } from "/static/components/ui.js";
 import { initTheme, toggleTheme, currentTheme } from "/static/theme.js";
+import { WorkflowPage } from "/static/pages/workflow.js";
 import { OverviewPage } from "/static/pages/overview.js";
 import { RunPage } from "/static/pages/run.js";
 import { GatePage } from "/static/pages/gate.js";
@@ -36,6 +37,7 @@ function parseRoute() {
   if (run) return { name: "run", id: decodeURIComponent(run[1]) };
   const scn = path.match(/^\/scenario\/(.+)$/);
   if (scn) return { name: "scenario", id: decodeURIComponent(scn[1]) };
+  if (path === "/workflows" && !window.__SNAPSHOT__) return { name: "workflows" };
   if (path === "/scenarios") return { name: "scenarios" };
   if (path === "/gate") return { name: "gate" };
   if (path === "/compare") return { name: "compare" };
@@ -45,7 +47,7 @@ function parseRoute() {
 }
 
 // Registry filled in by later page modules; overview is built in.
-export const PAGES = { overview: OverviewPage, run: RunPage, gate: GatePage, try: TryPage, datasets: DatasetsPage, compare: ComparePage, scenarios: ScenariosPage, scenario: ScenarioRunPage };
+export const PAGES = { workflows: WorkflowPage, overview: OverviewPage, run: RunPage, gate: GatePage, try: TryPage, datasets: DatasetsPage, compare: ComparePage, scenarios: ScenariosPage, scenario: ScenarioRunPage };
 
 function Stub({ title }) {
   return html`<main class="container" style="padding:24px 24px 48px">
@@ -54,6 +56,7 @@ function Stub({ title }) {
 }
 
 const NAV = [
+  { name: "workflows", href: "/workflows", label: "Workflows" },
   { name: "overview", href: "/", label: "Overview" },
   { name: "gate", href: "/gate", label: "Gate" },
   { name: "compare", href: "/compare", label: "Compare" },

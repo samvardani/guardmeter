@@ -31,7 +31,7 @@ guardmeter scenarios run starter.yaml \
 Then turn the two runs into a one-page decision:
 
 ```bash
-guardmeter decide --baseline <BASELINE_RUN_ID> --candidate <CANDIDATE_RUN_ID> \
+guardmeter decide --store runs.db --baseline <BASELINE_RUN_ID> --candidate <CANDIDATE_RUN_ID> \
   --policy gate.json --out decision.html
 ```
 

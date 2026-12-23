@@ -31,6 +31,7 @@ def reveal_bidi(text: str) -> str:
 
 # Order matters: prefix-anchored provider tokens first, then generic long runs.
 _SUBS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"(?i)[^\s<>@]+@[^\s<>@]+\.[a-z]{2,}"), _MASK),
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{8,}=*"), "Bearer " + _MASK),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"), _MASK),        # OpenAI-style keys
     (re.compile(r"\bkey-[A-Za-z0-9_-]{8,}"), _MASK),       # generic "key-" tokens

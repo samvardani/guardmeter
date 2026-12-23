@@ -30,6 +30,16 @@ def current_gate_config() -> GateConfig | None:
         return None
 
 
+def compare_stored(store: Any, baseline: str, candidate: str) -> dict[str, Any]:
+    from guardmeter.decide.model import build_decision
+    from guardmeter.gate.schema import ScenarioThresholds
+    from guardmeter.scenarios.results import ScenarioResults
+    cfg = load_gate_config(GATE_PATH) if GATE_PATH.exists() else None
+    policy = (cfg.scenarios if cfg else None) or ScenarioThresholds()
+    return build_decision(ScenarioResults.from_dict(store.get_scenario_run(baseline)),
+                          ScenarioResults.from_dict(store.get_scenario_run(candidate)), policy).to_dict()
+
+
 def run_rollout_hook(store: Any, body: dict[str, Any], timeout: float) -> dict[str, Any]:
     """Run a scenario suite against a rollout target; return pass + regressions.
 
@@ -58,7 +68,10 @@ def run_rollout_hook(store: Any, body: dict[str, Any], timeout: float) -> dict[s
 
     # Previous run of the same suite+model, for the regression diff.
     prev_status: dict[str, str] = {}
-    for summary in store.list_scenario_runs(limit=50):
+    prev = None
+    if body.get("baseline"):
+        prev = store.get_scenario_run(body["baseline"])
+    for summary in store.list_scenario_runs(limit=50) if not prev else []:
         if summary["suite_name"] == suite.suite.name and \
                 (summary.get("target") or {}).get("model") == body["model"]:
             prev = store.get_scenario_run(summary["run_id"])
@@ -80,8 +93,13 @@ def run_rollout_hook(store: Any, body: dict[str, Any], timeout: float) -> dict[s
     verdict, reasons = check_scenario_gate(agg, thr)
     regressions = [r.id for r in results.results
                    if prev_status.get(r.id) == "pass" and r.status != "pass"]
-    if regressions and verdict == "pass":
-        verdict = "fail"
+    if prev:
+        decision = compare_stored(store, prev["run_id"], results.run_id)
+        verdict = {"APPROVE": "pass", "BLOCK": "fail", "INCONCLUSIVE": "inconclusive"}[decision["verdict"]]
+        reasons = decision["gate_reasons"] or ([] if verdict == "pass" else [decision["reason"]])
+        regressions = [r["id"] for r in decision["critical_regressions"] + decision["other_regressions"]]
+    elif thr.require_review:
+        verdict, reasons = "inconclusive", ["Choose a reviewed baseline."]
     return {
         "verdict": verdict,
         "passed": verdict == "pass",

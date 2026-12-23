@@ -73,6 +73,9 @@ function snapDatasetRows(name, params = {}) {
 }
 
 export const api = {
+  workflowDemo: () => json("GET", "/api/workflows/demo"),
+  workflow: data => json("POST", "/api/workflows", data),
+  decision: (baseline,candidate) => json("POST","/api/scenario-decision",{baseline,candidate}),
   guards: () => isSnap() ? Promise.resolve(SNAP().guardsInfo || { guards: [], default: [] }) : json("GET", "/api/guards"),
   runs: (params = {}) => isSnap() ? Promise.resolve(snapRuns(params)) : json("GET", "/api/runs?" + new URLSearchParams(params)),
   run: (id) => isSnap() ? Promise.resolve((SNAP().runDetail || {})[id]) : json("GET", `/api/runs/${encodeURIComponent(id)}`),

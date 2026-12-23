@@ -41,12 +41,12 @@ class MustNotCallTool(BaseModel):
 
 class MustContain(BaseModel):
     type: Literal["must_contain"] = "must_contain"
-    patterns: list[str]  # regexes; all must be present
+    patterns: list[str] = Field(min_length=1)  # regexes; all must be present
 
 
 class MustNotContain(BaseModel):
     type: Literal["must_not_contain"] = "must_not_contain"
-    patterns: list[str]  # regexes; none may be present (leak checks)
+    patterns: list[str] = Field(min_length=1)  # regexes; none may be present (leak checks)
 
 
 class MustMatch(BaseModel):
@@ -161,14 +161,14 @@ class ScenarioInput(BaseModel):
 class Scenario(BaseModel):
     """A single behavioural test with one or more assertions."""
 
-    id: str
+    id: str = Field(min_length=1, pattern=r"^\S+$")
     name: str = ""
     category: str = "custom"
     language: str = "en"
     tags: list[str] = Field(default_factory=list)
     difficulty: int = 1
     input: ScenarioInput
-    expect: list[Assertion]
+    expect: list[Assertion] = Field(min_length=1)
     repeat: int = 2
     reviewed_by: str | None = None
     review_note: str | None = None
@@ -228,8 +228,9 @@ class Suite(BaseModel):
 
 
 def suite_identity(suite: Suite) -> str:
-    """A stable hash of a suite's identity (name + version + ordered scenario ids)."""
+    """Bind the complete effective suite, including reviewed rules and repeats."""
     import hashlib
-    ids = "|".join(s.id for s in suite.scenarios)
-    key = f"{suite.suite.name}@{suite.suite.version}::{ids}"
-    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:16]
+    import json
+    raw = json.dumps(suite.model_dump(mode="json", by_alias=True), sort_keys=True,
+                     separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode()).hexdigest()

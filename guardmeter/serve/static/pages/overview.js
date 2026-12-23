@@ -123,6 +123,7 @@ export class OverviewPage extends Component {
       return html`<main class="container" style="padding:24px 24px 48px">
         <div class="card empty">
           <h2>No runs yet</h2>
+          ${!window.__SNAPSHOT__ && html`<p><a class="btn primary" href="/workflows">Try the order cancellation check</a></p>`}
           <p class="muted">Get started from the command line:</p>
           <pre class="mono" style="text-align:left;display:inline-block;background:var(--surface-2);padding:12px;border-radius:8px">guardmeter init
 guardmeter compare --baseline regex-baseline --candidate regex-enhanced --dataset dataset/sample.csv

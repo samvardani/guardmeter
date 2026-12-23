@@ -41,6 +41,8 @@ class ComparisonThresholds(BaseModel):
 class ScenarioThresholds(BaseModel):
     """Gate thresholds for a scenario run (endpoint-behaviour suites)."""
 
+    require_review: bool = False
+    strict_critical: bool = False
     min_pass_rate: float = 0.9
     per_category: dict[str, float] = {}  # category → min pass rate
     max_flaky_rate: float = 0.05

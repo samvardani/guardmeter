@@ -93,6 +93,7 @@ def build_evidence(
     gate_config_path: str | None = None,
     *,
     date: str | None = None,
+    scenario_ids: tuple[str, ...] = (),
 ) -> Path:
     """Write the evidence pack under ``out_dir`` and return the path to the zip.
 
@@ -101,6 +102,8 @@ def build_evidence(
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if any(out_dir.iterdir()):
+        raise ValueError("Choose an empty evidence directory to avoid including unrelated files")
     results = store.get_run(run_id) if run_id != "latest" else store.latest_run()
     if results is None:
         raise ValueError("no run to build evidence from")
@@ -117,7 +120,8 @@ def build_evidence(
     ReportGenerator(results, gate_config=gate_dict).build(out_dir / "report.html")
 
     from guardmeter.serve.snapshot import build_snapshot
-    (out_dir / "dashboard.html").write_text(build_snapshot(store), encoding="utf-8")
+    (out_dir / "dashboard.html").write_text(build_snapshot(store, allow_run_ids=[results.run_id],
+        allow_scenario_run_ids=list(scenario_ids), allow_datasets=[]), encoding="utf-8")
 
     (out_dir / "run.json").write_text(json.dumps(results.to_dict(), indent=2), encoding="utf-8")
     (out_dir / "gate-result.json").write_text(json.dumps({
@@ -136,7 +140,7 @@ def build_evidence(
 
     # Scenario runs (endpoint-behaviour) are part of the audit story too.
     if hasattr(store, "list_scenario_runs"):
-        scenario_runs = store.list_scenario_runs(limit=200)
+        scenario_runs = [r for r in store.list_scenario_runs(limit=200) if r["run_id"] in scenario_ids]
         if scenario_runs:
             (out_dir / "scenario-runs.json").write_text(
                 json.dumps(scenario_runs, indent=2), encoding="utf-8")

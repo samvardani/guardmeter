@@ -78,7 +78,7 @@ class ScenarioResults:
     target: dict[str, Any]
     environment: dict[str, Any]
     results: list[ScenarioResult] = field(default_factory=list)
-    # sha256 of the suite identity (name@version::scenario ids); binds a run to
+    # sha256 of the effective suite; binds a run to
     # the exact suite it was produced from, for reproducible decisions.
     suite_hash: str = ""
 
@@ -108,7 +108,7 @@ class ScenarioResults:
         toks = [run.completion_tokens for r in self.results for run in r.runs
                 if run.error is None and run.completion_tokens is not None]
         return {
-            "total": n,
+            "total": n, "evaluable": len(gate_set),
             "pass_rate": rate(self.results),
             "passed": sum(1 for r in gate_set if r.status == "pass"),
             "failed": sum(1 for r in gate_set if r.status == "fail"),
