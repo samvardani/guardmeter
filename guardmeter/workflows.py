@@ -274,7 +274,7 @@ article{padding:.6em;background:#edf6f1;margin:.4em 0;break-inside:avoid}article
 <h1>{{verdict}}</h1>
 <p>{{policy.baseline}} versus {{policy.candidate}} · {{policy.source}} · {{policy.repeats}} attempts per version
  · Reviewer label {{policy.reviewer}} · Evidence window {{policy.max_age_hours}} hours</p>
-<p>Critical candidate failures block release. Other differences are advisory. Source labels are supplied by the operator.</p>
+<p>Critical candidate failures block release. Other differences are advisory. {% if provider %}Read from {{provider}} via API. Trial assignments are supplied by the operator.{% else %}Source labels are supplied by the operator.{% endif %}</p>
 {% for issue in issues %}<p>{{issue}}</p>{% endfor %}
 {% for c in cases %}<section><h2>{{c.case}} · {{'Critical' if c.critical else 'Advisory'}}</h2>
 <p>From {{c.initial}} expect {{c.events|join(' / ') or 'no events'}} · Final state {{c.final}}</p>
@@ -290,25 +290,36 @@ article{padding:.6em;background:#edf6f1;margin:.4em 0;break-inside:avoid}article
     "--demo", "sample", is_flag=True, help="Run the offline cancellation example."
 )
 @click.option("--policy", type=click.Path(exists=True, path_type=Path))
+@click.option(
+    "--connect",
+    type=click.Path(exists=True, path_type=Path),
+    help="Read staging records using a private provider plan.",
+)
 @click.option("--records", type=click.Path(exists=True, path_type=Path))
 @click.option("--mapping", type=click.Path(exists=True, path_type=Path))
 @click.option("--case", "only", help="Diagnostic subset, never approves.")
 @click.option("--out", type=click.Path(path_type=Path), help="HTML report for review.")
 def workflow(
     sample: bool,
+    connect: Path | None,
     policy: Path | None,
     records: Path | None,
     mapping: Path | None,
     only: str | None,
     out: Path | None,
 ) -> None:
-    """Compare two versions using staging event exports. Emits JSON for CI."""
+    """Compare staging versions from direct APIs or exports. Emits JSON for CI."""
+    if connect and (sample or records or mapping or not policy):
+        raise click.UsageError("Use --connect with --policy only.")
     if sample and (records or policy or mapping):
         raise click.UsageError("Use --demo alone or provide real evidence.")
     try:
         if sample:
             data = demo()
             spec, rows = data["policy"], data["records"]
+        elif policy and connect:
+            spec = json.loads(policy.read_text())
+            rows = []
         elif policy and records:
             spec = json.loads(policy.read_text())
             rows = read_rows(
@@ -317,13 +328,20 @@ def workflow(
             )
         else:
             raise click.UsageError("Supply --demo or both --policy and --records.")
-        result = compare(Policy.model_validate(spec), rows, only)
+        if connect:
+            from guardmeter.connectors import review_path
+
+            result = review_path(Policy.model_validate(spec), connect, only)
+        else:
+            result = compare(Policy.model_validate(spec), rows, only)
     except (ValueError, KeyError, TypeError, AttributeError, csv.Error, OSError) as exc:
         raise click.UsageError(
             "Check the policy, column mapping and export format."
         ) from exc
     if out:
-        if out.resolve() in [p.resolve() for p in (records, policy, mapping) if p]:
+        if out.resolve() in [
+            p.resolve() for p in (records, policy, mapping, connect) if p
+        ]:
             raise click.UsageError("Choose a separate report path.")
         out.write_text(report(result))
     click.echo(json.dumps(result))

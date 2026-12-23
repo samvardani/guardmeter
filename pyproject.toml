@@ -1,6 +1,6 @@
 [project]
 name = "guardmeter"
-version = "0.15.0"
+version = "0.16.0"
 description = "Verify agent workflows, compare releases and evaluate AI safety guards"
 readme = "README.md"
 license = { text = "MIT" }

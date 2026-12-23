@@ -1,4 +1,22 @@
-# Agentic Attack Dataset — Baseline Results
+# Injection regression results
+
+## GuardMeter 0.16
+
+The `agentic` CI job now compares the original keyword baseline with the dedicated `injection-policy` candidate. A gate failure fails the job. The original strict policy, dataset and thresholds are unchanged. Rules inspect text and prior context, with English and Persian cues. Binary scores are decisions, not calibrated probabilities.
+
+| Evaluation | True positives | False negatives | False positives | True negatives | Recall | False positive rate |
+|---|---:|---:|---:|---:|---:|---:|
+| v1 development and regression, 421 cases | 284 | 32 | 0 | 105 | 89.87% | 0% |
+| v2 English and Persian comparison, 249 cases | 107 | 54 | 8 | 80 | 66.46% | 9.09% |
+
+The v1 result has F1 94.66%. We examined v1 examples and errors while developing the rules. The second comparison excludes exact v1 text/context pairs. It is another synthetic sample from the same project, with different attack families. Neither test measures customer traffic. Do not use this rule set as the sole authorization or safety control. Run your own held-out trials and inspect both missed cases and false alarms.
+
+```sh
+guardmeter compare --baseline injection-heuristic --candidate injection-policy --dataset dataset/agentic/v1/data.jsonl
+guardmeter gate --config dataset/agentic/v1/gate.agentic.json --run latest
+```
+
+## Historical baselines
 
 This is an **honest** baseline: it reports how the two guards that ship with
 GuardMeter perform on the [agentic attack dataset](../dataset/agentic/v1/), and

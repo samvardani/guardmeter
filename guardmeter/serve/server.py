@@ -315,8 +315,16 @@ class PlaygroundHandler(http.server.BaseHTTPRequestHandler):
                     self._send_json(200, {"rules": draft_cases(body["conversations"])})
                     return
                 policy = Policy.model_validate(body["policy"])
-                records = read_rows(body["raw"], body.get("mapping"))
-                result = compare(policy, records, body.get("only"))
+                if body.get("connected") is True:
+                    from guardmeter.connectors import review_path
+                    plan = os.environ.get("GUARDMETER_CONNECTION_PLAN")
+                    if not plan or self.headers.get_content_type() != "application/json":
+                        self._send_json(400, {"error":"Set GUARDMETER_CONNECTION_PLAN on the local server first."})
+                        return
+                    result = review_path(policy, Path(plan), body.get("only"))
+                else:
+                    records = read_rows(body["raw"], body.get("mapping"))
+                    result = compare(policy, records, body.get("only"))
                 result["html"] = report(result)
             self._send_json(200, result, {"Cache-Control": "no-store"})
         except (KeyError, TypeError, ValueError, AttributeError, csv.Error):

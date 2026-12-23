@@ -20,7 +20,7 @@ inputs:
   version:
     description: 'guardmeter version to install, or "local"'
     required: false
-    default: "0.15.0"
+    default: "0.16.0"
   python-version:
     description: "Python version"
     required: false
@@ -42,7 +42,7 @@ runs:
       run: |
         if [ "$VERSION" = local ]; then
           pip install -e .
-        elif [ "$VERSION" = "0.15.0" ]; then
+        elif [ "$VERSION" = "0.16.0" ]; then
           pip install "$GITHUB_ACTION_PATH/../../.."
         else
           pip install "guardmeter==$VERSION"

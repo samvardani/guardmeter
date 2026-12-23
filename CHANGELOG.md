@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0] — 2026-12-23
+
+- Read Shopify order actions, HubSpot deal stages and n8n execution history from a private operator plan in the CLI or local Workflows editor. Direct connectors tested with simulated HTTP responses.
+- Add injection-policy and enforce the original v1 gate in CI. See docs/AGENTIC_RESULTS.md for the development data and separate comparison.
+- Includes the 0.15 workflow editor, outcome reports and reviewed release checks in the PyPI distribution.
+
+
 ## [0.15.0] — release review
 
 - Compare observed event order, counts and final states with the local Workflows editor and CLI. Import labeled cases and export client reports.
