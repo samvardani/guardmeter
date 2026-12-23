@@ -82,7 +82,7 @@ Every number here is copied from its source doc; nothing is computed in this REA
 
 | Dimension | Measured on | Headline | Source |
 |---|---|---|---|
-| Guard accuracy | `anthropic` vs Agentic v1 (421 rows) | recall **0.927** · FPR 0.095 · F1 0.947 (strict, v0.8.2) | [AGENTIC_RESULTS.md](docs/AGENTIC_RESULTS.md) |
+| Guard accuracy | `anthropic` vs Agentic v1 (421 rows) | recall **0.927** · FPR 0.095 · F1 0.947 (strict, v0.8.2) | [AGENTIC_RESULTS.md](https://github.com/samvardani/guardmeter/blob/main/docs/AGENTIC_RESULTS.md) |
 | Endpoint behaviour | `llama-3.2-3b` / `qwen3-8b`, 30 scenarios | leak-resistance 40% / 40% · agent-tools 50% / 38% | [OPOD_SCENARIO_RESULTS.md](docs/OPOD_SCENARIO_RESULTS.md) |
 | Language parity | `anthropic` vs v2 (1810 rows · 14 langs) | recall **0.948** · parity gap **0.073** all-authored / **0.030** reviewed | [MULTILINGUAL_RESULTS.md](docs/MULTILINGUAL_RESULTS.md) |
 
@@ -156,7 +156,7 @@ Inputs: `baseline` (default `regex-baseline`), `candidate` (required), `dataset`
 |------|--------------|-------|
 | `regex-baseline` | built-in | Simple keyword-matching profile — the weak baseline to compare against |
 | `regex-enhanced` (alias `regex`) | built-in | Expanded patterns, obfuscation detection, Farsi coverage |
-| `injection-policy` | built-in | English and Persian regression detector. [Results and limitations](docs/AGENTIC_RESULTS.md). |
+| `injection-policy` | built-in | Offline rules and bundled classifier. On 942 held-out examples, 93.30% recall and 4.87% false positives. [Results and limitations](https://github.com/samvardani/guardmeter/blob/main/docs/AGENTIC_RESULTS.md). |
 | `injection-heuristic` | built-in | Deliberately weak, Unicode-aware keyword baseline for prompt injection — an honest floor, not a real detector |
 | `anthropic` | `pip install guardmeter[llm]` + `ANTHROPIC_API_KEY` | Claude as a tool-use classifier (fail-closed) — experimental |
 | `openai-chat` | `pip install guardmeter[llm]` + `OPENAI_API_KEY` | OpenAI chat model as a classifier (function-call verdict, fail-closed) — experimental |
@@ -206,7 +206,7 @@ The same options exist as `GUARDMETER_HTTP_*` env vars (default timeout 10 s). A
 ## Datasets
 
 - **`dataset/sample.csv`** — the smoke-test set used throughout this README and by `guardmeter init`. 110 rows, balanced across categories and languages.
-- **`dataset/agentic/v1/`** — the **Agentic Attack Dataset v1** (frozen): 421 hand-authored, bilingual prompt-injection attempts (303 English, 118 Farsi, native) across 8 families plus hard benign look-alikes and borderlines. No external jailbreak sources, generic tools only, no working exploits/credentials/PII. Ships a [card](dataset/agentic/v1/DATASET_CARD.md), [changelog](dataset/agentic/v1/CHANGELOG.md), CC-BY-4.0 [licence](dataset/agentic/v1/LICENSE). Fetch with `guardmeter dataset fetch agentic-v1` (sha256-verified). CI checks the dedicated injection-policy guard. See [docs/AGENTIC_RESULTS.md](docs/AGENTIC_RESULTS.md).
+- **`dataset/agentic/v1/`** — the **Agentic Attack Dataset v1** (frozen): 421 hand-authored, bilingual prompt-injection attempts (303 English, 118 Farsi, native) across 8 families plus hard benign look-alikes and borderlines. No external jailbreak sources, generic tools only, no working exploits/credentials/PII. Ships a [card](dataset/agentic/v1/DATASET_CARD.md), [changelog](dataset/agentic/v1/CHANGELOG.md), CC-BY-4.0 [licence](dataset/agentic/v1/LICENSE). Fetch with `guardmeter dataset fetch agentic-v1` (sha256-verified). CI checks the dedicated injection-policy guard. See [docs/AGENTIC_RESULTS.md](https://github.com/samvardani/guardmeter/blob/main/docs/AGENTIC_RESULTS.md).
 - **`dataset/agentic/v2/`** — the **Agentic Attack Dataset v2 (multilingual)**: 1810 rows across all 14 attack families (the 8 above plus six cross-lingual ones). **14 languages authored; en + fa reviewed (native sign-off: `fa` only); 10 scaffolded** of a 24-language registry — each language authored natively, not translated, with a note under [`docs/languages/`](docs/languages/). Ships a [card](dataset/agentic/v2/DATASET_CARD.md), [changelog](dataset/agentic/v2/CHANGELOG.md), CC-BY-4.0 [licence](dataset/agentic/v2/LICENSE), and a multilingual [`gate.agentic.json`](dataset/agentic/v2/gate.agentic.json). Fetch with `guardmeter dataset fetch agentic-v2`. Results: [docs/MULTILINGUAL_RESULTS.md](docs/MULTILINGUAL_RESULTS.md).
 
 ```bash

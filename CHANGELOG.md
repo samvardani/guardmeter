@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.0] — 2026-12-23
+
+- Combine local injection rules with a bundled character classifier. No extra runtime dependencies.
+- Reach 91.67% and 92.00% recall on previous external comparisons. On 942 held-out examples, recall rose from 36.41% to 93.30% and false positives rose from 3.08% to 4.87%. See [results and limitations](docs/AGENTIC_RESULTS.md).
+
 ## [0.17.0] — 2026-12-23
 
 - Improve mixed-language and embedded injection detection, normalize directional text and inspect bounded Base64 and hex content locally. Reduce false alarms on routine business requests.

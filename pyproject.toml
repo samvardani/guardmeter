@@ -1,6 +1,6 @@
 [project]
 name = "guardmeter"
-version = "0.17.0"
+version = "0.18.0"
 description = "Verify agent workflows, compare releases and evaluate AI safety guards"
 readme = "README.md"
 license = { text = "MIT" }
@@ -58,6 +58,7 @@ where = ["."]
 include = ["guardmeter*"]
 
 [tool.setuptools.package-data]
+"guardmeter.guards" = ["injection_weights.json.gz"]
 "guardmeter.report.templates" = ["*.html"]
 "guardmeter.report" = ["static/*.js", "static/*.txt"]
 "guardmeter.serve" = ["templates/*.html", "static/*", "static/**"]
